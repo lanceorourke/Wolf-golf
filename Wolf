@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wolf Golf</title>
+<style>
+body {
+  font-family: -apple-system, BlinkMacSystemFont;
+  background:#0f172a;
+  color:white;
+  padding:20px;
+}
+h2,h3 { text-align:center; }
+.card {
+  background:#1e293b;
+  padding:15px;
+  border-radius:12px;
+  margin-bottom:15px;
+}
+input {
+  width:100%;
+  padding:8px;
+  margin:5px 0;
+  border-radius:6px;
+  border:none;
+}
+button {
+  width:100%;
+  padding:12px;
+  margin-top:8px;
+  border:none;
+  border-radius:8px;
+  font-weight:bold;
+  font-size:16px;
+}
+.primary { background:#22c55e; color:black; }
+.red { background:#ef4444; }
+.blue { background:#3b82f6; }
+.gray { background:#475569; }
+.player-row { margin-bottom:10px; }
+.leader { font-weight:bold; font-size:18px; }
+</style>
+</head>
+<body>
+
+<h2>🐺 Wolf Golf</h2>
+
+<div class="card">
+<label>$ Per Point</label>
+<input type="number" id="money" value="5">
+</div>
+
+<div class="card" id="setup"></div>
+
+<div class="card">
+<h3 id="holeTitle"></h3>
+<div id="wolfDisplay" class="leader"></div>
+<div id="scoreInputs"></div>
+
+<button class="red" onclick="declareBlind()">Blind Wolf (3 pts)</button>
+<button class="blue" onclick="declareLone()">Lone Wolf (2 pts)</button>
+<button class="primary" onclick="scoreHole()">Score Hole</button>
+</div>
+
+<div class="card">
+<h3>Leaderboard</h3>
+<div id="leaderboard"></div>
+</div>
+
+<div class="card">
+<button class="gray" onclick="newRound()">New Round</button>
+</div>
+
+<script>
+
+let hole = 1;
+let partner = null;
+let lone = false;
+let blind = false;
+
+let players = [
+  {name:"Player 1", handicap:10, strokes:4, points:0},
+  {name:"Player 2", handicap:12, strokes:4, points:0},
+  {name:"Player 3", handicap:8, strokes:4, points:0},
+  {name:"Player 4", handicap:15, strokes:4, points:0}
+];
+
+function renderSetup(){
+  let html="";
+  players.forEach((p,i)=>{
+    html+=`
+      <div class="player-row">
+        <input value="${p.name}" onchange="players[${i}].name=this.value">
+        <input type="number" value="${p.handicap}" onchange="players[${i}].handicap=parseInt(this.value)">
+      </div>
+    `;
+  });
+  document.getElementById("setup").innerHTML = html;
+}
+
+function render(){
+  document.getElementById("holeTitle").innerText="Hole "+hole;
+  let wolf=(hole-1)%4;
+  document.getElementById("wolfDisplay").innerText="Wolf: "+players[wolf].name;
+
+  let scoreHTML="";
+  players.forEach((p,i)=>{
+    scoreHTML+=`
+      <div class="player-row">
+        <strong>${p.name} (HCP ${p.handicap})</strong>
+        <input type="number" value="${p.strokes}" onchange="players[${i}].strokes=parseInt(this.value)">
+        ${i!==wolf ? `<button onclick="setPartner(${i})">Partner</button>` : ""}
+      </div>
+    `;
+  });
+  document.getElementById("scoreInputs").innerHTML=scoreHTML;
+
+  let $pp=parseFloat(document.getElementById("money").value);
+  let lb="";
+  players.forEach(p=>{
+    lb+=`<div>${p.name}: ${p.points} pts ($${(p.points*$pp).toFixed(2)})</div>`;
+  });
+  document.getElementById("leaderboard").innerHTML=lb;
+}
+
+function setPartner(i){ partner=i; lone=false; blind=false; }
+function declareLone(){ partner=null; lone=true; blind=false; }
+function declareBlind(){ partner=null; lone=true; blind=true; }
+
+function net(i){ return players[i].strokes - Math.floor(players[i].handicap/18); }
+
+function scoreHole(){
+  let wolf=(hole-1)%4;
+
+  if(lone){
+    let wolfNet=net(wolf);
+    let others=[0,1,2,3].filter(i=>i!==wolf);
+    let bestOther=Math.min(...others.map(i=>net(i)));
+
+    if(wolfNet<bestOther){
+      players[wolf].points+=blind?3:2;
+    } else if(wolfNet>bestOther){
+      others.forEach(i=>players[i].points+=1);
+    }
+
+  } else if(partner!==null){
+    let teamA=[wolf,partner];
+    let teamB=[0,1,2,3].filter(i=>!teamA.includes(i));
+
+    let teamANet=Math.min(...teamA.map(i=>net(i)));
+    let teamBNet=Math.min(...teamB.map(i=>net(i)));
+
+    if(teamANet<teamBNet){ teamA.forEach(i=>players[i].points+=1); }
+    else if(teamBNet<teamANet){ teamB.forEach(i=>players[i].points+=1); }
+  }
+
+  if(hole===18){ showSettlement(); }
+
+  hole++;
+  partner=null; lone=false; blind=false;
+  render();
+}
+
+function showSettlement(){
+  let $pp=parseFloat(document.getElementById("money").value);
+  let balances=players.map(p=>p.points*$pp);
+  let avg=balances.reduce((a,b)=>a+b)/4;
+
+  let results="<h3>Final Settlement</h3>";
+  players.forEach((p,i)=>{
+    let diff=balances[i]-avg;
+    results+=`<div>${p.name}: ${diff>=0?"Collect":"Pay"} $${Math.abs(diff).toFixed(2)}</div>`;
+  });
+
+  document.body.innerHTML=results+`<br><button onclick="location.reload()">Start New Round</button>`;
+}
+
+function newRound(){
+  hole=1;
+  players.forEach(p=>p.points=0);
+  render();
+}
+
+renderSetup();
+render();
+
+</script>
+</body>
+</html>
